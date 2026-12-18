@@ -82,4 +82,4 @@
   #
   # ACPI Tables
   #
-  #annibale/AcpiTables.inf
+  annibalePkg/AcpiTables.inf
