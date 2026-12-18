@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-DefinitionBlock ("Dsdt.aml", "DSDT", 2, "XIAOMI", "ANNIBALE ", 4)
+DefinitionBlock ("Dsdt.aml", "DSDT", 2, "XIAOMI", "ANNIBALE", 4)
 {
     Scope (\_SB)
     {
