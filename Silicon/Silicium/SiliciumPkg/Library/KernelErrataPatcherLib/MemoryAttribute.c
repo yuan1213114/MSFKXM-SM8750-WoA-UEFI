@@ -60,7 +60,9 @@ SetWinloadProtection (IN BOOLEAN Enable)
     return EFI_INVALID_PARAMETER;
   }
 
-  return SetMemoryRangeProtection (mWinloadBase, (UINTN)(mWinloadEnd - mWinloadBase), Enable);
+  // Include the .trans/.PAGELK pages that follow .text so the cave fallback can
+  // write shellcode there when the .text tail padding is too small.
+  return SetMemoryRangeProtection (mWinloadBase, (UINTN)(mWinloadEnd - mWinloadBase) + 0x2000, Enable);
 }
 
 EFI_STATUS
