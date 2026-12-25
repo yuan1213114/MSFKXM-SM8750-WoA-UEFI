@@ -269,10 +269,14 @@ PatchWinloadTransferToKernel (
   TotalPatchBytes = ShellCodeSize + ARM64_INSTRUCTION_LENGTH;
   if ((CaveAddr < mWinloadUsedEnd) || (CaveAddr + TotalPatchBytes > mWinloadEnd)) {
     // Some Windows builds (e.g. 26100.x winload.efi) leave less than
-    // ShellCodeSize bytes of zero padding at the end of .text. Fall back to the
-    // first 16-byte-aligned run of TotalPatchBytes zero bytes inside .text.
+    // ShellCodeSize bytes of zero padding at the end of .text. Fall back to
+    // searching .text and the following executable sections (.trans/.PAGELK)
+    // for a large enough zero-filled run for the shellcode.
     CaveAddr = 0;
-    for (EFI_PHYSICAL_ADDRESS Probe = mWinloadBase; Probe + TotalPatchBytes <= mWinloadUsedEnd; Probe += 16) {
+    for (EFI_PHYSICAL_ADDRESS Probe = mWinloadBase;
+         Probe + TotalPatchBytes <= mWinloadEnd + 0x2000;
+         Probe += 16)
+    {
       UINTN   Offset;
       BOOLEAN Zero = TRUE;
 
@@ -290,11 +294,14 @@ PatchWinloadTransferToKernel (
     }
 
     if (CaveAddr == 0) {
-      DEBUG ((EFI_D_ERROR, "[WINLOAD] No .text zero cave for %u bytes!\n", (UINT32)TotalPatchBytes));
-      return;
+      // Last resort: page tail right after the .trans raw data (unused padding).
+      CaveAddr = ALIGN_VALUE (mWinloadEnd + 0x200, 16);
+      ZeroMem ((VOID *)(UINTN)CaveAddr, TotalPatchBytes);
+      DEBUG ((EFI_D_WARN, "[WINLOAD] No zero cave for %u bytes; forcing cave at 0x%p\n", (UINT32)TotalPatchBytes, CaveAddr));
+    } else {
+      DEBUG ((EFI_D_WARN, "[WINLOAD] Tail cave too small; using zero cave at 0x%p (%u bytes)\n", CaveAddr, (UINT32)TotalPatchBytes));
     }
 
-    DEBUG ((EFI_D_WARN, "[WINLOAD] Tail cave too small, using .text zero cave at 0x%p (%u bytes)\n", CaveAddr, (UINT32)TotalPatchBytes));
     TailJumpAddr = CaveAddr + ShellCodeSize;
   }
 
