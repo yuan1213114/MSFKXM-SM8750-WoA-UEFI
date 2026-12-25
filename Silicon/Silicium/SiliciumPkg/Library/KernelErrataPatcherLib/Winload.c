@@ -1,4 +1,4 @@
-/**
+﻿/**
   Based on https://github.com/SamuelTulach/rainbow
 
   Copyright (c) 2021 Samuel Tulach
@@ -268,8 +268,34 @@ PatchWinloadTransferToKernel (
   TailJumpAddr    = CaveAddr + ShellCodeSize;
   TotalPatchBytes = ShellCodeSize + ARM64_INSTRUCTION_LENGTH;
   if ((CaveAddr < mWinloadUsedEnd) || (CaveAddr + TotalPatchBytes > mWinloadEnd)) {
-    DEBUG ((EFI_D_ERROR, "[WINLOAD] Insufficient .text tail cave for %u bytes!\n", (UINT32)TotalPatchBytes));
-    return;
+    // Some Windows builds (e.g. 26100.x winload.efi) leave less than
+    // ShellCodeSize bytes of zero padding at the end of .text. Fall back to the
+    // first 16-byte-aligned run of TotalPatchBytes zero bytes inside .text.
+    CaveAddr = 0;
+    for (EFI_PHYSICAL_ADDRESS Probe = mWinloadBase; Probe + TotalPatchBytes <= mWinloadUsedEnd; Probe += 16) {
+      UINTN   Offset;
+      BOOLEAN Zero = TRUE;
+
+      for (Offset = 0; Offset < TotalPatchBytes; Offset++) {
+        if (((CONST UINT8 *)(UINTN)Probe)[Offset] != 0) {
+          Zero = FALSE;
+          break;
+        }
+      }
+
+      if (Zero) {
+        CaveAddr = Probe;
+        break;
+      }
+    }
+
+    if (CaveAddr == 0) {
+      DEBUG ((EFI_D_ERROR, "[WINLOAD] No .text zero cave for %u bytes!\n", (UINT32)TotalPatchBytes));
+      return;
+    }
+
+    DEBUG ((EFI_D_WARN, "[WINLOAD] Tail cave too small, using .text zero cave at 0x%p (%u bytes)\n", CaveAddr, (UINT32)TotalPatchBytes));
+    TailJumpAddr = CaveAddr + ShellCodeSize;
   }
 
   CaveBytes = (CONST UINT8 *)(UINTN)CaveAddr;
